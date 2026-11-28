@@ -1,0 +1,52 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "Nubes",
+    "description": "Cubemaps",
+    "uuid": "0cc834ca-e06f-4962-8c44-26df0800fe8a",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 16, 100]
+  },
+  "modules": [
+    {
+      "description": "rp",
+      "type": "resources",
+      "uuid": "88c9d831-ecdb-48ed-aa94-1ac3c4ea2465",
+      "version": [1, 0, 0]
+    }
+  ],
+  "subpacks": [
+    {
+      "folder_name": "caelestis",
+      "name": "Caelestis",
+      "memory_tier": 1
+    },
+    {
+      "folder_name": "diluculum",
+      "name": "Diluculum",
+      "memory_tier": 1
+    },
+    {
+      "folder_name": "imbar",
+      "name": "Imbar",
+      "memory_tier": 1
+    },
+    {
+      "folder_name": "imber",
+      "name": "Imber",
+      "memory_tier": 1
+    },
+    {
+      "folder_name": "procella",
+      "name": "Procella",
+      "memory_tier": 1
+    },
+    {
+      "folder_name": "kaelum",
+      "name": "Kaelum",
+      "memory_tier": 1
+    }
+  ],
+  "capabilities": ["pbr"],
+  "metadata": {"authors": ["vcmonge"]}
+}
