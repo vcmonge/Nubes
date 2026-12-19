@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cubemap Viewer</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #111;
+    color: #eee;
+    font: 14px/1.4 system-ui, sans-serif;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    touch-action: none;
+  }
+  canvas:active { cursor: grabbing; }
+  #ui {
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    background: rgba(0, 0, 0, 0.65);
+    border: 1px solid #444;
+  }
+  select, button {
+    background: #222;
+    color: #eee;
+    border: 1px solid #555;
+    padding: 4px 8px;
+    font: inherit;
+  }
+  #status {
+    font-size: 12px;
+    color: #bbb;
+  }
+  #dirInput { display: none; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="ui">
+  <label for="pack">Cubemap:</label>
+  <select id="pack" disabled><option>Cargando...</option></select>
+  <button id="pickBtn" type="button" hidden>Abrir carpeta</button>
+  <input id="dirInput" type="file" webkitdirectory multiple>
+  <span id="status"></span>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const SUBPACKS_DIR = 'subpacks';
+  const CUBEMAP_SUBPATH = 'textures/environment/overworld_cubemap';
+  const FACE_FILES = [
+    'cubemap_0.png', // +Z
+    'cubemap_1.png', // +X
+    'cubemap_2.png', // -Z
+    'cubemap_3.png', // -X
+    'cubemap_4.png', // +Y
+    'cubemap_5.png'  // -Y
+  ];
+
+  const canvas = document.getElementById('gl');
+  const select = document.getElementById('pack');
+  const statusEl = document.getElementById('status');
+  const pickBtn = document.getElementById('pickBtn');
+  const dirInput = document.getElementById('dirInput');
+
+  const gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false });
+  if (!gl) {
+    statusEl.textContent = 'WebGL no soportado.';
+    return;
+  }
+
+  const FACE_TARGETS = [
+    gl.TEXTURE_CUBE_MAP_POSITIVE_Z,
+    gl.TEXTURE_CUBE_MAP_POSITIVE_X,
+    gl.TEXTURE_CUBE_MAP_NEGATIVE_Z,
+    gl.TEXTURE_CUBE_MAP_NEGATIVE_X,
+    gl.TEXTURE_CUBE_MAP_POSITIVE_Y,
+    gl.TEXTURE_CUBE_MAP_NEGATIVE_Y
+  ];
+
+  const VS = `
+    attribute vec2 aPos;
+    varying vec2 vUv;
+    void main() {
+      vUv = aPos;
+      gl_Position = vec4(aPos, 0.0, 1.0);
+    }
+  `;
+
+  const FS = `
+    precision highp float;
+    varying vec2 vUv;
+    uniform samplerCube uCube;
+    uniform float uYaw;
+    uniform float uPitch;
+    uniform float uAspect;
+    uniform float uTanHalfFov;
+
+    const float CAMERA_OFFSET = -0.425;
+    const vec3 HAZE_COLOR = vec3(0.6627, 0.7608, 0.9176); // #a9c2ea
+    const vec3 SUN_DIR = vec3(0.3248, 0.9203, 0.2165);    // normalize(0.3, 0.85, 0.2)
+
+    vec4 sampleBedrockCubemap(vec3 dir) {
+      float ax = abs(dir.x);
+      float ay = abs(dir.y);
+      float az = abs(dir.z);
+      float tx = ax > 1e-6 ? ((dir.x > 0.0 ? 1.0 : -1.0) / dir.x) : 1e9;
+      float ty = ay > 1e-6 ? (((dir.y > 0.0 ? 1.0 : -1.0) - CAMERA_OFFSET) / dir.y) : 1e9;
+      float tz = az > 1e-6 ? ((dir.z > 0.0 ? 1.0 : -1.0) / dir.z) : 1e9;
+      float t = min(tx, min(ty, tz));
+      vec3 p = vec3(0.0, CAMERA_OFFSET, 0.0) + dir * t;
+      return textureCube(uCube, p);
+    }
+
+    vec3 evaluateSky(vec3 d) {
+      float y = clamp(d.y, -1.0, 1.0);
+      vec3 zenith  = vec3(0.24, 0.47, 0.86);
+      vec3 midSky  = vec3(0.45, 0.67, 0.95);
+      vec3 horizon = mix(vec3(0.72, 0.83, 0.96), HAZE_COLOR, 0.55);
+      vec3 ground  = mix(HAZE_COLOR * 0.62, vec3(0.22, 0.28, 0.38), 0.5);
+
+      vec3 col;
+      if (y >= 0.0) {
+        col = mix(horizon, midSky, pow(y, 0.45));
+        col = mix(col, zenith, smoothstep(0.15, 0.85, y));
+      } else {
+        col = mix(horizon, ground, pow(-y, 0.55));
+      }
+
+      float sdot = max(dot(d, SUN_DIR), 0.0);
+      float sunGlow = pow(sdot, 12.0) * 0.14 + pow(sdot, 96.0) * 0.28;
+      float sunDisc = smoothstep(0.9988, 0.9995, sdot) * 0.95;
+      col += vec3(1.0, 0.97, 0.90) * (sunGlow + sunDisc);
+      return clamp(col, 0.0, 1.0);
+    }
+
+    void main() {
+      vec3 localDir = normalize(vec3(vUv.x * uAspect * uTanHalfFov, vUv.y * uTanHalfFov, 1.0));
+
+      float cp = cos(uPitch), sp = sin(uPitch);
+      float cy = cos(uYaw),   sy = sin(uYaw);
+
+      vec3 d1 = vec3(
+        localDir.x,
+        localDir.y * cp - localDir.z * sp,
+        localDir.y * sp + localDir.z * cp
+      );
+      vec3 dir = normalize(vec3(
+        d1.x * cy + d1.z * sy,
+        d1.y,
+        -d1.x * sy + d1.z * cy
+      ));
+
+      vec4 cloud = sampleBedrockCubemap(dir);
+      vec3 bg = evaluateSky(dir);
+      gl_FragColor = vec4(mix(bg, cloud.rgb, clamp(cloud.a, 0.0, 1.0)), 1.0);
+    }
+  `;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      throw new Error(gl.getShaderInfoLog(s));
+    }
+    return s;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const uCube = gl.getUniformLocation(prog, 'uCube');
+  const uYaw = gl.getUniformLocation(prog, 'uYaw');
+  const uPitch = gl.getUniformLocation(prog, 'uPitch');
+  const uAspect = gl.getUniformLocation(prog, 'uAspect');
+  const uTanHalfFov = gl.getUniformLocation(prog, 'uTanHalfFov');
+
+  const cubeTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubeTex);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.uniform1i(uCube, 0);
+
+  const maxCubeSize = gl.getParameter(gl.MAX_CUBE_MAP_TEXTURE_SIZE) || 2048;
+  const scratch = document.createElement('canvas');
+  const scratchCtx = scratch.getContext('2d');
+
+  // Camera state
+  let yaw = 0;
+  let pitch = -0.2;
+  const FOV = 70;
+  const TAN_HALF_FOV = Math.tan((FOV * Math.PI) / 360);
+  let hasTexture = false;
+  let rafId = 0;
+
+  function render() {
+    rafId = 0;
+    if (!hasTexture) return;
+    gl.uniform1f(uYaw, yaw);
+    gl.uniform1f(uPitch, pitch);
+    gl.uniform1f(uAspect, canvas.width / Math.max(1, canvas.height));
+    gl.uniform1f(uTanHalfFov, TAN_HALF_FOV);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  function requestRender() {
+    if (!rafId) rafId = requestAnimationFrame(render);
+  }
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.floor(window.innerWidth * dpr));
+    const h = Math.max(1, Math.floor(window.innerHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      gl.viewport(0, 0, w, h);
+    }
+    requestRender();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Pointer & wheel controls
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+  const MAX_PITCH = Math.PI * 0.5 - 0.01;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    const sens = 0.004;
+    yaw -= dx * sens;
+    pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - dy * sens));
+    requestRender();
+  });
+
+  const endDrag = () => { dragging = false; };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  // Cubemap loading
+  let loadToken = 0;
+  let subpacks = []; // { id, name, urls: string[] }
+  let objectUrls = [];
+
+  function isPowerOfTwo(v) {
+    return v > 0 && (v & (v - 1)) === 0;
+  }
+
+  function loadImage(url) {
+    return new Promise((resolve) => {
+      if (!url) return resolve(null);
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
+  }
+
+  async function showSubpack(index) {
+    const pack = subpacks[index];
+    if (!pack) return;
+    const token = ++loadToken;
+    statusEl.textContent = 'Cargando...';
+
+    const images = await Promise.all(pack.urls.map(loadImage));
+    if (token !== loadToken) return;
+
+    let size = 0;
+    for (const img of images) {
+      if (img) size = Math.max(size, img.naturalWidth, img.naturalHeight);
+    }
+    if (!size) {
+      statusEl.textContent = 'No se encontraron texturas.';
+      return;
+    }
+    size = Math.min(size, maxCubeSize);
+
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubeTex);
+    for (let i = 0; i < 6; i++) {
+      const img = images[i];
+      if (img && img.naturalWidth === size && img.naturalHeight === size) {
+        gl.texImage2D(FACE_TARGETS[i], 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      } else {
+        if (scratch.width !== size || scratch.height !== size) {
+          scratch.width = size;
+          scratch.height = size;
+        }
+        scratchCtx.clearRect(0, 0, size, size);
+        if (img) scratchCtx.drawImage(img, 0, 0, size, size);
+        gl.texImage2D(FACE_TARGETS[i], 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scratch);
+      }
+    }
+
+    if (isPowerOfTwo(size)) {
+      gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    } else {
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    }
+
+    hasTexture = true;
+    statusEl.textContent = '';
+    requestRender();
+  }
+
+  function populateSelect(list) {
+    subpacks = list.sort((a, b) => a.name.localeCompare(b.name));
+    select.innerHTML = '';
+    if (!subpacks.length) {
+      select.disabled = true;
+      select.innerHTML = '<option>Sin subpacks</option>';
+      return;
+    }
+    for (let i = 0; i < subpacks.length; i++) {
+      const opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = subpacks[i].name;
+      select.appendChild(opt);
+    }
+    select.disabled = false;
+    showSubpack(0);
+  }
+
+  select.addEventListener('change', () => showSubpack(Number(select.value)));
+
+  // Dynamic discovery via HTTP directory listing + manifest.json
+  async function discoverHttp() {
+    const found = new Map();
+
+    // 1. Read directory listing of ./subpacks/ (works on local servers with autoindex)
+    try {
+      const baseUrl = new URL(`./${SUBPACKS_DIR}/`, location.href);
+      const res = await fetch(baseUrl, { cache: 'no-store' });
+      if (res.ok) {
+        const html = await res.text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        for (const a of doc.querySelectorAll('a[href]')) {
+          const raw = a.getAttribute('href') || '';
+          if (!raw || raw.startsWith('?') || raw.startsWith('#')) continue;
+          const resolved = new URL(raw, baseUrl);
+          if (resolved.origin !== baseUrl.origin || !resolved.pathname.startsWith(baseUrl.pathname)) continue;
+          const rel = decodeURIComponent(resolved.pathname.slice(baseUrl.pathname.length)).replace(/\/+$/, '');
+          if (!rel || rel.includes('/') || rel.includes('.')) continue;
+          found.set(rel, rel);
+        }
+      }
+    } catch (_) {}
+
+    // 2. Also read ./manifest.json (provides display names and works when autoindex is off)
+    try {
+      const res = await fetch('./manifest.json', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.subpacks)) {
+          for (const sp of data.subpacks) {
+            if (sp && sp.folder_name) {
+              found.set(sp.folder_name, sp.name || sp.folder_name);
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    const list = [];
+    for (const [folder, name] of found) {
+      const base = `./${SUBPACKS_DIR}/${encodeURIComponent(folder)}/${CUBEMAP_SUBPATH}`;
+      list.push({
+        id: folder,
+        name,
+        urls: FACE_FILES.map((f) => `${base}/${f}`)
+      });
+    }
+    return list;
+  }
+
+  // Fallback for file:// protocol: read local directory selected by user
+  function loadFromFiles(fileList) {
+    for (const u of objectUrls) URL.revokeObjectURL(u);
+    objectUrls = [];
+
+    const byPack = new Map();
+    for (const file of fileList) {
+      const rel = (file.webkitRelativePath || '').replace(/\\/g, '/');
+      const m = rel.match(/(?:^|\/)subpacks\/([^/]+)\/.*\/(cubemap_[0-5]\.png)$/i)
+             || rel.match(/^[^/]+\/([^/]+)\/.*\/(cubemap_[0-5]\.png)$/i);
+      if (!m) continue;
+      const folder = m[1];
+      const faceIdx = FACE_FILES.indexOf(m[2].toLowerCase());
+      if (faceIdx === -1) continue;
+      if (!byPack.has(folder)) byPack.set(folder, new Array(6).fill(null));
+      const url = URL.createObjectURL(file);
+      objectUrls.push(url);
+      byPack.get(folder)[faceIdx] = url;
+    }
+
+    const list = [];
+    for (const [folder, urls] of byPack) {
+      list.push({ id: folder, name: folder, urls });
+    }
+    if (!list.length) {
+      statusEl.textContent = 'No se encontraron subpacks válidos.';
+      return;
+    }
+    populateSelect(list);
+  }
+
+  pickBtn.addEventListener('click', () => dirInput.click());
+  dirInput.addEventListener('change', () => {
+    if (dirInput.files && dirInput.files.length) loadFromFiles(dirInput.files);
+  });
+
+  // Init
+  (async () => {
+    if (location.protocol !== 'file:') {
+      const list = await discoverHttp();
+      if (list.length) {
+        populateSelect(list);
+        return;
+      }
+    }
+    pickBtn.hidden = false;
+    select.innerHTML = '<option>Selecciona carpeta</option>';
+    statusEl.textContent = 'Abre con servidor local o selecciona la carpeta.';
+  })();
+})();
+</script>
+</body>
+</html>
