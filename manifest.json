@@ -2,7 +2,7 @@
   "format_version": 2,
   "header": {
     "name": "Nubes",
-    "description": "Cubemaps",
+    "description": "Breathe new life into your sky with custom cloud cubemaps",
     "uuid": "0cc834ca-e06f-4962-8c44-26df0800fe8a",
     "version": [1, 0, 0],
     "min_engine_version": [1, 16, 100]
