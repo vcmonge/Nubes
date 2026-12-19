@@ -1,18 +1,32 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Cubemap Viewer</title>
 <style>
+  :root {
+    color-scheme: dark;
+    --md-surface: rgba(29, 27, 32, 0.84);
+    --md-surface-high: #2b2930;
+    --md-surface-highest: #3b3842;
+    --md-on-surface: #e6e0e9;
+    --md-on-surface-variant: #cac4d0;
+    --md-outline: rgba(202, 196, 208, 0.24);
+    --md-primary: #a8c7fa;
+    --md-primary-hover: rgba(168, 199, 250, 0.16);
+    --md-secondary-container: #33445e;
+    --md-on-secondary-container: #d3e3fd;
+  }
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
     height: 100%;
     overflow: hidden;
-    background: #111;
-    color: #eee;
-    font: 14px/1.4 system-ui, sans-serif;
+    background: #141218;
+    color: var(--md-on-surface);
+    font: 14px/1.4 Roboto, system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
   canvas {
     display: block;
@@ -24,25 +38,157 @@
   canvas:active { cursor: grabbing; }
   #ui {
     position: fixed;
-    top: 10px;
-    left: 10px;
+    top: 16px;
+    left: 16px;
+    max-width: calc(100vw - 32px);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--md-surface);
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    border: 1px solid var(--md-outline);
+    border-radius: 20px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.24);
+  }
+  .field {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 10px;
-    background: rgba(0, 0, 0, 0.65);
-    border: 1px solid #444;
   }
-  select, button {
-    background: #222;
-    color: #eee;
-    border: 1px solid #555;
-    padding: 4px 8px;
-    font: inherit;
+  #ui label {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    color: var(--md-on-surface-variant);
+    user-select: none;
+  }
+  select {
+    padding: 7px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--md-outline);
+    background-color: var(--md-surface-high);
+    color: var(--md-on-surface);
+    font: 500 13px/1.35 Roboto, system-ui, -apple-system, sans-serif;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+  select option {
+    background-color: var(--md-surface-high);
+    color: var(--md-on-surface);
+  }
+  select:hover:not(:disabled) {
+    background-color: var(--md-surface-highest);
+    border-color: rgba(202, 196, 208, 0.42);
+  }
+  select:focus-visible, button:focus-visible, #timeSlider:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: 2px;
+  }
+  select:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  button {
+    height: 34px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 9999px;
+    background: var(--md-secondary-container);
+    color: var(--md-on-secondary-container);
+    font: 500 13px/1 Roboto, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    transition: filter 150ms ease, transform 100ms ease;
+  }
+  button:hover {
+    filter: brightness(1.12);
+  }
+  button:active {
+    transform: scale(0.98);
+  }
+  .divider {
+    width: 1px;
+    height: 22px;
+    background: var(--md-outline);
+  }
+  #timeSlider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 148px;
+    height: 6px;
+    border-radius: 9999px;
+    background: linear-gradient(
+      to right,
+      var(--md-primary) 0%,
+      var(--md-primary) var(--slider-pct, 37.5%),
+      var(--md-surface-highest) var(--slider-pct, 37.5%),
+      var(--md-surface-highest) 100%
+    );
+    cursor: pointer;
+  }
+  #timeSlider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--md-primary);
+    border: none;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+    transition: box-shadow 150ms ease, transform 120ms ease;
+  }
+  #timeSlider::-webkit-slider-thumb:hover {
+    box-shadow: 0 0 0 6px var(--md-primary-hover), 0 1px 4px rgba(0, 0, 0, 0.45);
+  }
+  #timeSlider:active::-webkit-slider-thumb {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 8px var(--md-primary-hover), 0 2px 6px rgba(0, 0, 0, 0.5);
+  }
+  #timeSlider::-moz-range-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--md-surface-highest);
+  }
+  #timeSlider::-moz-range-progress {
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--md-primary);
+  }
+  #timeSlider::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--md-primary);
+    border: none;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+    transition: box-shadow 150ms ease, transform 120ms ease;
+  }
+  #timeSlider::-moz-range-thumb:hover {
+    box-shadow: 0 0 0 6px var(--md-primary-hover), 0 1px 4px rgba(0, 0, 0, 0.45);
+  }
+  #timeReadout {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 52px;
+    padding: 4px 10px;
+    border-radius: 9999px;
+    background: rgba(168, 199, 250, 0.14);
+    color: var(--md-on-secondary-container);
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    user-select: none;
   }
   #status {
     font-size: 12px;
-    color: #bbb;
+    color: var(--md-on-surface-variant);
+  }
+  #status:empty {
+    display: none;
   }
   #dirInput { display: none; }
 </style>
@@ -50,9 +196,17 @@
 <body>
 <canvas id="gl"></canvas>
 <div id="ui">
-  <label for="pack">Cubemap:</label>
-  <select id="pack" disabled><option>Cargando...</option></select>
-  <button id="pickBtn" type="button" hidden>Abrir carpeta</button>
+  <div class="field">
+    <label for="pack">Cubemap</label>
+    <select id="pack" disabled><option>Loading...</option></select>
+  </div>
+  <span class="divider"></span>
+  <div class="field">
+    <label for="timeSlider">Time</label>
+    <input id="timeSlider" type="range" min="0" max="24" step="0.05" value="9" aria-label="Time of day">
+    <span id="timeReadout">09:00</span>
+  </div>
+  <button id="pickBtn" type="button" hidden>Open folder</button>
   <input id="dirInput" type="file" webkitdirectory multiple>
   <span id="status"></span>
 </div>
@@ -74,13 +228,15 @@
 
   const canvas = document.getElementById('gl');
   const select = document.getElementById('pack');
+  const timeSlider = document.getElementById('timeSlider');
+  const timeReadout = document.getElementById('timeReadout');
   const statusEl = document.getElementById('status');
   const pickBtn = document.getElementById('pickBtn');
   const dirInput = document.getElementById('dirInput');
 
   const gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false });
   if (!gl) {
-    statusEl.textContent = 'WebGL no soportado.';
+    statusEl.textContent = 'WebGL is not supported.';
     return;
   }
 
@@ -110,10 +266,10 @@
     uniform float uPitch;
     uniform float uAspect;
     uniform float uTanHalfFov;
+    uniform vec3 uSunDir;
 
     const float CAMERA_OFFSET = -0.425;
     const vec3 HAZE_COLOR = vec3(0.6627, 0.7608, 0.9176); // #a9c2ea
-    const vec3 SUN_DIR = vec3(0.3248, 0.9203, 0.2165);    // normalize(0.3, 0.85, 0.2)
 
     vec4 sampleBedrockCubemap(vec3 dir) {
       float ax = abs(dir.x);
@@ -127,25 +283,87 @@
       return textureCube(uCube, p);
     }
 
-    vec3 evaluateSky(vec3 d) {
-      float y = clamp(d.y, -1.0, 1.0);
-      vec3 zenith  = vec3(0.24, 0.47, 0.86);
-      vec3 midSky  = vec3(0.45, 0.67, 0.95);
-      vec3 horizon = mix(vec3(0.72, 0.83, 0.96), HAZE_COLOR, 0.55);
-      vec3 ground  = mix(HAZE_COLOR * 0.62, vec3(0.22, 0.28, 0.38), 0.5);
+    float starHash(vec3 p) {
+      vec3 q = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+      q *= 17.0;
+      return fract(q.x * q.y * q.z * (q.x + q.y + q.z));
+    }
 
-      vec3 col;
+    vec3 evaluateSky(vec3 d, vec3 sunDir, out float dayFactor, out float twilight) {
+      float y = clamp(d.y, -1.0, 1.0);
+      dayFactor = smoothstep(-0.18, 0.22, sunDir.y);
+      float nightFactor = 1.0 - dayFactor;
+      twilight = smoothstep(-0.22, 0.02, sunDir.y) * (1.0 - smoothstep(0.02, 0.28, sunDir.y));
+
+      // Day sky (from mcbe-cubemap-studio sky.wgsl)
+      vec3 dayZenith  = vec3(0.24, 0.47, 0.86);
+      vec3 dayMidSky  = vec3(0.45, 0.67, 0.95);
+      vec3 dayHorizon = mix(vec3(0.72, 0.83, 0.96), HAZE_COLOR, 0.55);
+      vec3 dayGround  = mix(HAZE_COLOR * 0.62, vec3(0.22, 0.28, 0.38), 0.5);
+
+      vec3 dayCol;
       if (y >= 0.0) {
-        col = mix(horizon, midSky, pow(y, 0.45));
-        col = mix(col, zenith, smoothstep(0.15, 0.85, y));
+        dayCol = mix(dayHorizon, dayMidSky, pow(y, 0.45));
+        dayCol = mix(dayCol, dayZenith, smoothstep(0.15, 0.85, y));
       } else {
-        col = mix(horizon, ground, pow(-y, 0.55));
+        dayCol = mix(dayHorizon, dayGround, pow(-y, 0.55));
       }
 
-      float sdot = max(dot(d, SUN_DIR), 0.0);
-      float sunGlow = pow(sdot, 12.0) * 0.14 + pow(sdot, 96.0) * 0.28;
-      float sunDisc = smoothstep(0.9988, 0.9995, sdot) * 0.95;
-      col += vec3(1.0, 0.97, 0.90) * (sunGlow + sunDisc);
+      // Night sky (from mcbe-cubemap-studio sky.wgsl)
+      vec3 nightZenith  = vec3(0.025, 0.045, 0.11);
+      vec3 nightHorizon = mix(vec3(0.07, 0.11, 0.20), HAZE_COLOR * 0.22, 0.45);
+      vec3 nightGround  = vec3(0.02, 0.03, 0.06);
+
+      vec3 nightCol;
+      if (y >= 0.0) {
+        nightCol = mix(nightHorizon, nightZenith, pow(y, 0.55));
+      } else {
+        nightCol = mix(nightHorizon * 0.85, nightGround, pow(-y, 0.6));
+      }
+
+      vec3 col = mix(nightCol, dayCol, dayFactor);
+
+      // Sunrise / sunset horizon warmth
+      if (twilight > 0.001) {
+        float horizonBand = exp(-abs(y) * 5.5);
+        float sunSide = pow(max(dot(d, sunDir), 0.0), 2.5);
+        vec3 warmGlow = mix(vec3(0.75, 0.34, 0.28), vec3(1.0, 0.52, 0.20), sunSide);
+        col = mix(col, warmGlow, twilight * horizonBand * (0.45 + 0.45 * sunSide));
+      }
+
+      // Sun halo and disc
+      float sunVis = smoothstep(-0.10, 0.05, sunDir.y);
+      if (sunVis > 0.001) {
+        float sdot = max(dot(d, sunDir), 0.0);
+        float sunGlow = pow(sdot, 12.0) * 0.14 + pow(sdot, 96.0) * 0.28;
+        float sunDisc = smoothstep(0.9988, 0.9995, sdot) * 0.95;
+        vec3 sunColor = mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.97, 0.90), smoothstep(0.0, 0.3, sunDir.y));
+        col += sunColor * (sunGlow + sunDisc) * sunVis;
+      }
+
+      // Moon halo and disc (opposite the sun)
+      vec3 moonDir = -sunDir;
+      float moonVis = smoothstep(-0.10, 0.05, moonDir.y) * nightFactor;
+      if (moonVis > 0.001) {
+        float mdot = max(dot(d, moonDir), 0.0);
+        col += vec3(0.35, 0.45, 0.65) * pow(mdot, 24.0) * 0.22 * moonVis;
+        col += vec3(0.85, 0.90, 1.0) * smoothstep(0.9992, 0.9997, mdot) * 0.75 * moonVis;
+      }
+
+      // Procedural starfield in upper hemisphere (from mcbe-cubemap-studio sky.wgsl)
+      float starVis = smoothstep(0.25, 0.85, nightFactor);
+      if (y > 0.02 && starVis > 0.001) {
+        vec3 cell = floor(d * 220.0);
+        float h = starHash(cell);
+        if (h > 0.9965) {
+          vec3 local = fract(d * 220.0) - vec3(0.5);
+          float dist = length(local);
+          float star = (1.0 - smoothstep(0.05, 0.32, dist)) * smoothstep(0.02, 0.18, y);
+          vec3 tint = mix(vec3(0.8, 0.88, 1.0), vec3(1.0, 0.95, 0.85), fract(h * 127.1));
+          col += tint * star * 0.85 * starVis;
+        }
+      }
+
       return clamp(col, 0.0, 1.0);
     }
 
@@ -166,9 +384,19 @@
         -d1.x * sy + d1.z * cy
       ));
 
+      vec3 sunDir = normalize(uSunDir);
       vec4 cloud = sampleBedrockCubemap(dir);
-      vec3 bg = evaluateSky(dir);
-      gl_FragColor = vec4(mix(bg, cloud.rgb, clamp(cloud.a, 0.0, 1.0)), 1.0);
+      float dayFactor;
+      float twilight;
+      vec3 bg = evaluateSky(dir, sunDir, dayFactor, twilight);
+
+      // Tint clouds to match time of day (exact texture color at midday)
+      vec3 cloudTint = mix(vec3(0.18, 0.24, 0.38), vec3(1.0), dayFactor);
+      float sunWarmth = 0.5 + 0.5 * max(dot(dir, sunDir), 0.0);
+      cloudTint = mix(cloudTint, vec3(1.0, 0.68, 0.48), twilight * 0.65 * sunWarmth);
+      vec3 litCloud = cloud.rgb * cloudTint;
+
+      gl_FragColor = vec4(mix(bg, litCloud, clamp(cloud.a, 0.0, 1.0)), 1.0);
     }
   `;
 
@@ -200,6 +428,7 @@
   const uPitch = gl.getUniformLocation(prog, 'uPitch');
   const uAspect = gl.getUniformLocation(prog, 'uAspect');
   const uTanHalfFov = gl.getUniformLocation(prog, 'uTanHalfFov');
+  const uSunDir = gl.getUniformLocation(prog, 'uSunDir');
 
   const cubeTex = gl.createTexture();
   gl.activeTexture(gl.TEXTURE0);
@@ -214,21 +443,55 @@
   const scratch = document.createElement('canvas');
   const scratchCtx = scratch.getContext('2d');
 
-  // Camera state
+  // Camera & sky state
   let yaw = 0;
   let pitch = -0.2;
   const FOV = 70;
   const TAN_HALF_FOV = Math.tan((FOV * Math.PI) / 360);
+  let timeOfDay = Number(timeSlider.value) || 9;
   let hasTexture = false;
   let rafId = 0;
+
+  function formatTimeOfDay(hours) {
+    const totalMinutes = Math.round((((hours % 24) + 24) % 24) * 60) % (24 * 60);
+    const h = Math.floor(totalMinutes / 60);
+    const m = totalMinutes % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
+
+  function timeToSunDir(hours) {
+    // 06:00 sunrise (+X), 12:00 noon (high +Y/+Z), 18:00 sunset (-X), 00:00 midnight (-Y/-Z)
+    const angle = ((hours - 6) / 24) * Math.PI * 2;
+    const tilt = 0.35;
+    return [
+      Math.cos(angle),
+      Math.sin(angle) * Math.cos(tilt),
+      Math.sin(angle) * Math.sin(tilt)
+    ];
+  }
+
+  function updateTimeUI() {
+    timeReadout.textContent = formatTimeOfDay(timeOfDay);
+    const pct = Math.max(0, Math.min(100, (timeOfDay / 24) * 100));
+    timeSlider.style.setProperty('--slider-pct', `${pct}%`);
+  }
+  updateTimeUI();
+
+  timeSlider.addEventListener('input', () => {
+    timeOfDay = Number(timeSlider.value);
+    updateTimeUI();
+    requestRender();
+  });
 
   function render() {
     rafId = 0;
     if (!hasTexture) return;
+    const sunDir = timeToSunDir(timeOfDay);
     gl.uniform1f(uYaw, yaw);
     gl.uniform1f(uPitch, pitch);
     gl.uniform1f(uAspect, canvas.width / Math.max(1, canvas.height));
     gl.uniform1f(uTanHalfFov, TAN_HALF_FOV);
+    gl.uniform3f(uSunDir, sunDir[0], sunDir[1], sunDir[2]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -302,7 +565,7 @@
     const pack = subpacks[index];
     if (!pack) return;
     const token = ++loadToken;
-    statusEl.textContent = 'Cargando...';
+    statusEl.textContent = 'Loading...';
 
     const images = await Promise.all(pack.urls.map(loadImage));
     if (token !== loadToken) return;
@@ -312,7 +575,7 @@
       if (img) size = Math.max(size, img.naturalWidth, img.naturalHeight);
     }
     if (!size) {
-      statusEl.textContent = 'No se encontraron texturas.';
+      statusEl.textContent = 'No textures found.';
       return;
     }
     size = Math.min(size, maxCubeSize);
@@ -350,7 +613,7 @@
     select.innerHTML = '';
     if (!subpacks.length) {
       select.disabled = true;
-      select.innerHTML = '<option>Sin subpacks</option>';
+      select.innerHTML = '<option>No subpacks</option>';
       return;
     }
     for (let i = 0; i < subpacks.length; i++) {
@@ -440,7 +703,7 @@
       list.push({ id: folder, name: folder, urls });
     }
     if (!list.length) {
-      statusEl.textContent = 'No se encontraron subpacks válidos.';
+      statusEl.textContent = 'No valid subpacks found.';
       return;
     }
     populateSelect(list);
@@ -461,8 +724,8 @@
       }
     }
     pickBtn.hidden = false;
-    select.innerHTML = '<option>Selecciona carpeta</option>';
-    statusEl.textContent = 'Abre con servidor local o selecciona la carpeta.';
+    select.innerHTML = '<option>Select folder</option>';
+    statusEl.textContent = 'Open with a local server or select a folder.';
   })();
 })();
 </script>
