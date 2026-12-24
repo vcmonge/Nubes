@@ -12,6 +12,7 @@ Breathe new life into your sky with custom cloud cubemaps.
 - **Imber**
 - **Procella**
 - **Kaelum**
+- **Kaelar**
 
 ## Preview
 

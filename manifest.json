@@ -4,15 +4,15 @@
     "name": "Nubes",
     "description": "Breathe new life into your sky with custom cloud cubemaps",
     "uuid": "0cc834ca-e06f-4962-8c44-26df0800fe8a",
-    "version": [1, 0, 0],
-    "min_engine_version": [1, 16, 100]
+    "version": [1, 1, 0],
+    "min_engine_version": [1, 21, 120]
   },
   "modules": [
     {
       "description": "rp",
       "type": "resources",
       "uuid": "88c9d831-ecdb-48ed-aa94-1ac3c4ea2465",
-      "version": [1, 0, 0]
+      "version": [1, 1, 0]
     }
   ],
   "subpacks": [
@@ -44,6 +44,11 @@
     {
       "folder_name": "kaelum",
       "name": "Kaelum",
+      "memory_tier": 1
+    },
+    {
+      "folder_name": "kaelar",
+      "name": "Kaelar",
       "memory_tier": 1
     }
   ],
