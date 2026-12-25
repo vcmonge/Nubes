@@ -6,6 +6,8 @@ Breathe new life into your sky with custom cloud cubemaps.
 
 ## Subpacks
 
+- **Mirum**
+- **Brisum**
 - **Caelestis**
 - **Diluculum**
 - **Imbar**
